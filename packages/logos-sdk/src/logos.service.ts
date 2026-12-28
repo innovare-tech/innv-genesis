@@ -134,10 +134,7 @@ export class LogosService {
   }
 
   /** Hard delete. Para desativar preservando histórico, prefira `CLOSED`. */
-  async deleteRoutingTarget(
-    agentId: string,
-    targetId: string,
-  ): Promise<void> {
+  async deleteRoutingTarget(agentId: string, targetId: string): Promise<void> {
     await this.delete(`/agents/${agentId}/routing-targets/${targetId}`);
   }
 

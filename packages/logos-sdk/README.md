@@ -68,6 +68,8 @@ export class ChatService {
 
 ### 3. Receber webhooks
 
+Para aceitar só o que veio do Logos, veja [Verificação de Webhook](#verificação-de-webhook-hmac).
+
 ```typescript
 import { Body, Controller, Post } from '@nestjs/common';
 import { LogosWebhookPayload, LogosBotAction } from '@innv/logos-sdk';
@@ -197,17 +199,21 @@ chatbot — útil para conferir se o sync rodou e o que o bot está enxergando.
 
 ### Verificação de Webhook (HMAC)
 
-```typescript
-import { verifyWebhookSignature } from '@innv/logos-sdk';
+Quando o agente tem segredo de webhook, o Logos assina cada aviso:
 
-const isValid = verifyWebhookSignature(
-  rawBody,                    // string ou Buffer do body
-  request.headers['x-webhook-signature'],  // header da assinatura
-  'seu-webhook-secret',       // secret configurado no agent
-);
+```
+X-Webhook-Signature: t=<hora em ms>,sha256=<hex(HMAC-SHA256(segredo, "<t>.<corpo cru>"))>
 ```
 
-**Ou usando o Guard automático:**
+**1. Guarde o corpo cru.** A assinatura vale para os bytes que chegaram. Depois
+que o corpo vira objeto, não dá para remontá-lo igual:
+
+```typescript
+// main.ts
+const app = await NestFactory.create(AppModule, { rawBody: true });
+```
+
+**2. Use o guard**, com `webhookSecret` configurado no `LogosModule`:
 
 ```typescript
 import { UseGuards } from '@nestjs/common';
@@ -219,6 +225,41 @@ handleWebhook(@Body() payload: LogosWebhookPayload) {
   // A assinatura já foi validada pelo guard
 }
 ```
+
+| Situação | Resposta do guard |
+|---|---|
+| Assinatura certa e dentro da janela | segue |
+| Cabeçalho ausente, malformado, errado ou vencido | `401` |
+| Corpo cru indisponível (faltou `rawBody: true`) | `500`, com a explicação |
+| `webhookSecret` não configurado | **segue sem conferir nada** |
+
+**Ou chame a função**, por exemplo quando cada empresa tem o seu segredo:
+
+```typescript
+import { verifyWebhookSignature } from '@innv/logos-sdk';
+
+const isValid = verifyWebhookSignature(
+  request.rawBody, // string ou Buffer, como chegou
+  request.headers['x-webhook-signature'],
+  'seu-webhook-secret',
+);
+```
+
+Ela devolve `false` para assinatura ausente, malformada, errada ou vencida, e
+lança `TypeError` se receber o corpo já convertido em objeto.
+
+**Janela de tempo.** Avisos com mais de 5 minutos de diferença do relógio do seu
+servidor são recusados, para que um aviso capturado não possa ser reenviado
+depois. Para mudar, em milissegundos: `webhookToleranceMs` no `LogosModule` ou
+`{ toleranceMs }` no quarto parâmetro da função.
+
+#### Vindo da 0.3.0 ou anterior
+
+- O formato antigo (`sha256=<hex>`, sem hora) deixou de ser aceito. O Logos não o
+  envia desde maio de 2026, e as versões anteriores recusam os avisos atuais.
+- O guard passou a exigir o corpo cru: ligue `rawBody: true`.
+- `LogosModule` agora exporta a configuração de que o guard precisa. Antes, usar
+  o guard fora do módulo impedia o app de subir.
 
 ## Tipos Exportados
 
@@ -259,6 +300,8 @@ import {
 
   // Helpers
   verifyWebhookSignature,
+  VerifyWebhookSignatureOptions,
+  DEFAULT_WEBHOOK_TOLERANCE_MS,
   LogosWebhookGuard,
   LogosApiException,
 } from '@innv/logos-sdk';
