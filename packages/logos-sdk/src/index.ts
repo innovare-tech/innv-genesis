@@ -46,5 +46,9 @@ export { LOGOS_OPTIONS } from './logos.constants';
 export { LogosService } from './logos.service';
 export { LogosApiException } from './exceptions/logos-api.exception';
 export { LogosModule } from './logos.module';
-export { verifyWebhookSignature } from './utils/verify-signature';
+export {
+  verifyWebhookSignature,
+  VerifyWebhookSignatureOptions,
+  DEFAULT_WEBHOOK_TOLERANCE_MS,
+} from './utils/verify-signature';
 export { LogosWebhookGuard } from './guards/webhook-signature.guard';
