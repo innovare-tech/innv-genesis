@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Inject,
   Injectable,
+  InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { LOGOS_OPTIONS } from '../logos.constants';
@@ -22,19 +23,16 @@ export class LogosWebhookGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const signature = request.headers['x-webhook-signature'] as string;
-    const body =
-      typeof request.body === 'string'
-        ? request.body
-        : JSON.stringify(request.body);
 
     if (!signature) {
       throw new UnauthorizedException('Missing X-Webhook-Signature header');
     }
 
     const isValid = verifyWebhookSignature(
-      body,
+      this.getRawBody(request),
       signature,
       this.options.webhookSecret,
+      { toleranceMs: this.options.webhookToleranceMs },
     );
 
     if (!isValid) {
@@ -42,5 +40,25 @@ export class LogosWebhookGuard implements CanActivate {
     }
 
     return true;
+  }
+
+  /**
+   * Nunca remonta o corpo com `JSON.stringify`: a ordem das chaves, os espaços
+   * e os escapes podem mudar, e a assinatura certa seria recusada.
+   */
+  private getRawBody(request: {
+    rawBody?: unknown;
+    body?: unknown;
+  }): string | Buffer {
+    // `body` só serve quando a rota usa express.raw() ou express.text().
+    for (const candidate of [request.rawBody, request.body]) {
+      if (typeof candidate === 'string' || Buffer.isBuffer(candidate)) {
+        return candidate;
+      }
+    }
+
+    throw new InternalServerErrorException(
+      'LogosWebhookGuard precisa do corpo cru da requisição e ele não está disponível. Ligue com NestFactory.create(AppModule, { rawBody: true }).',
+    );
   }
 }

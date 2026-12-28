@@ -15,7 +15,8 @@ export class LogosModule {
       global: true,
       imports: [HttpModule.register({ timeout: options.timeout ?? 10000 })],
       providers: [{ provide: LOGOS_OPTIONS, useValue: options }, LogosService],
-      exports: [LogosService],
+      // LOGOS_OPTIONS sai junto porque o LogosWebhookGuard é criado no módulo de quem o usa.
+      exports: [LogosService, LOGOS_OPTIONS],
     };
   }
 
@@ -35,7 +36,8 @@ export class LogosModule {
         },
         LogosService,
       ],
-      exports: [LogosService],
+      // LOGOS_OPTIONS sai junto porque o LogosWebhookGuard é criado no módulo de quem o usa.
+      exports: [LogosService, LOGOS_OPTIONS],
     };
   }
 }
